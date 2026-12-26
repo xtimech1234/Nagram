@@ -1445,7 +1445,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                 if (minBuferSize <= 0) {
                     minBuferSize = 3840;
                 }
-                recordBufferSize = minBuferSize;
+                recordBufferSize = minBuferSize * 4;
 
                 for (int a = 0; a < 5; a++) {
                     ByteBuffer buffer = ByteBuffer.allocateDirect(recordBufferSize);
@@ -4821,7 +4821,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                 recordReplyingStory = replyStory;
                 recordSendMessageChatArguments = sendMessageChatArguments;
                 fileBuffer.rewind();
-                AudioEnhance.INSTANCE.initVoiceEnhance(audioRecorder);
+                
 
                 audioRecorder.startRecording();
             } catch (Exception e) {
@@ -4836,7 +4836,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                     recordingPrevAudioFile = null;
                 }
                 try {
-                    AudioEnhance.INSTANCE.releaseVoiceEnhance();
+                    
                     audioRecorder.release();
                     audioRecorder = null;
                 } catch (Exception e2) {
@@ -4990,7 +4990,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
             requestRecordAudioFocus(false);
         }
         try {
-            AudioEnhance.INSTANCE.releaseVoiceEnhance();
+            
             if (audioRecorder != null) {
                 audioRecorder.release();
                 audioRecorder = null;
