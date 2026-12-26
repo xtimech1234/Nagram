@@ -60,6 +60,7 @@ public class NativeLoader {
             return;
         } catch (Error e) {
             FileLog.e(e);
+            log.append("55: ").append(e).append("\n");
         }
 
         try {
@@ -69,6 +70,7 @@ public class NativeLoader {
         } catch (Error e) {
             FileLog.e(e);
             log.append("184: ").append(e).append("\n");
+            throw new RuntimeException("NativeLoader error: " + log.toString(), e);
         }
     }
 
