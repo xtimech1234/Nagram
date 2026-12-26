@@ -468,6 +468,56 @@ public class Camera2Session {
         }
     }
 
+    private Range<Integer> selectFixedFpsRange(int targetFps) {
+        if (cameraCharacteristics != null) {
+            Range<Integer>[] ranges = cameraCharacteristics.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
+            if (ranges != null) {
+                Range<Integer> exact = null;
+                Range<Integer> bestFixed = null;
+                for (Range<Integer> r : ranges) {
+                    int low = r.getLower();
+                    int high = r.getUpper();
+                    if (low == targetFps && high == targetFps) {
+                        exact = r;
+                        break;
+                    }
+                    if (low == high && high <= targetFps) {
+                        if (bestFixed == null || high > bestFixed.getUpper()) {
+                            bestFixed = r;
+                        }
+                    }
+                }
+                if (exact != null) return exact;
+                if (bestFixed != null) return bestFixed;
+            }
+        }
+        return new Range<>(targetFps, targetFps);
+    }
+
+    private void applyVideoStabilization(CaptureRequest.Builder builder) {
+        if (cameraCharacteristics == null) return;
+        int[] opticalModes = cameraCharacteristics.get(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION);
+        if (opticalModes != null) {
+            for (int mode : opticalModes) {
+                if (mode == CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON) {
+                    builder.set(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE, CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON);
+                    builder.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF);
+                    return;
+                }
+            }
+        }
+        int[] videoModes = cameraCharacteristics.get(CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES);
+        if (videoModes != null) {
+            for (int mode : videoModes) {
+                if (mode == CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON) {
+                    builder.set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON);
+                    builder.set(CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE, CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_OFF);
+                    return;
+                }
+            }
+        }
+    }
+
     private void updateCaptureRequest() {
         if (cameraDevice == null || surface == null || captureSession == null) return;
         try {
@@ -490,8 +540,10 @@ public class Camera2Session {
             captureRequestBuilder.set(CaptureRequest.FLASH_MODE, flashing ? (recordingVideo ? CaptureRequest.FLASH_MODE_TORCH : CaptureRequest.FLASH_MODE_SINGLE) : CaptureRequest.FLASH_MODE_OFF);
 
             if (recordingVideo) {
-                captureRequestBuilder.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, new Range<Integer>(30, 60));
+                int targetFps = isFront ? 30 : 60;
+                captureRequestBuilder.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, selectFixedFpsRange(targetFps));
                 captureRequestBuilder.set(CaptureRequest.CONTROL_CAPTURE_INTENT, CaptureRequest.CONTROL_CAPTURE_INTENT_VIDEO_RECORD);
+                applyVideoStabilization(captureRequestBuilder);
             }
 
             if (sensorSize != null && Math.abs(currentZoom - 1f) >= 0.01f) {
