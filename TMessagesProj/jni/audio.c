@@ -221,7 +221,7 @@ static int writeOggPage(ogg_page *page, FILE *os) {
     return written;
 }
 
-const opus_int32 bitrate = OPUS_BITRATE_MAX;
+const opus_int32 bitrate = 510000;
 const opus_int32 frame_size = 960;
 const int with_cvbr = 1;
 const int max_ogg_delay = 0;
@@ -325,7 +325,7 @@ int initRecorder(const char *path, opus_int32 sampleRate) {
     inopt.rawmode = 0;
     inopt.ignorelength = 0;
     inopt.samplesize = 16;
-    inopt.channels = 1;
+    inopt.channels = 2;
     inopt.skip = 0;
     
     comment_init(&inopt.comments, &inopt.comments_length, opus_get_version_string());
@@ -335,14 +335,14 @@ int initRecorder(const char *path, opus_int32 sampleRate) {
         return 0;
     }
     
-    header.channels = 1;
+    header.channels = 2;
     header.channel_mapping = 0;
     header.input_sample_rate = rate;
     header.gain = inopt.gain;
     header.nb_streams = 1;
     
     int result = OPUS_OK;
-    _encoder = opus_encoder_create(coding_rate, 1, OPUS_APPLICATION_VOIP, &result);
+    _encoder = opus_encoder_create(coding_rate, 2, OPUS_APPLICATION_AUDIO, &result);
     if (result != OPUS_OK) {
         LOGE("Error cannot create encoder: %s", opus_strerror(result));
         return 0;
@@ -352,7 +352,9 @@ int initRecorder(const char *path, opus_int32 sampleRate) {
     _packet = malloc(max_frame_bytes);
     
     result = opus_encoder_ctl(_encoder, OPUS_SET_BITRATE(bitrate));
-    //result = opus_encoder_ctl(_encoder, OPUS_SET_COMPLEXITY(10));
+    opus_encoder_ctl(_encoder, OPUS_SET_COMPLEXITY(10));
+    opus_encoder_ctl(_encoder, OPUS_SET_SIGNAL(OPUS_SIGNAL_MUSIC));
+    opus_encoder_ctl(_encoder, OPUS_SET_BANDWIDTH(OPUS_BANDWIDTH_FULLBAND));
     if (result != OPUS_OK) {
         LOGE("Error OPUS_SET_BITRATE returned: %s", opus_strerror(result));
         return 0;
@@ -438,7 +440,8 @@ int writeFrame(uint8_t *framePcmBytes, uint32_t frameByteCount, int end) {
     size_t cur_frame_size = frame_size;
     _packetId++;
     
-    opus_int32 nb_samples = frameByteCount / 2;
+    int ch = header.channels > 0 ? header.channels : 2;
+    opus_int32 nb_samples = frameByteCount / (2 * ch);
     total_samples += nb_samples;
     op.e_o_s = end;
     
@@ -449,13 +452,13 @@ int writeFrame(uint8_t *framePcmBytes, uint32_t frameByteCount, int end) {
         int freePaddedFrameBytes = 0;
 
         if (nb_samples < cur_frame_size) {
-            paddedFrameBytes = malloc(cur_frame_size * 2);
+            paddedFrameBytes = malloc(cur_frame_size * 2 * ch);
             freePaddedFrameBytes = 1;
             memcpy(paddedFrameBytes, framePcmBytes, frameByteCount);
-            memset(paddedFrameBytes + nb_samples * 2, 0, cur_frame_size * 2 - nb_samples * 2);
+            memset(paddedFrameBytes + nb_samples * 2 * ch, 0, cur_frame_size * 2 * ch - nb_samples * 2 * ch);
         }
         
-        nbBytes = opus_encode(_encoder, (opus_int16 *)paddedFrameBytes, cur_frame_size, _packet, max_frame_bytes / 10);
+        nbBytes = opus_encode(_encoder, (opus_int16 *)paddedFrameBytes, cur_frame_size, _packet, max_frame_bytes);
         if (freePaddedFrameBytes) {
             free(paddedFrameBytes);
         }
@@ -527,7 +530,8 @@ JNIEXPORT jint Java_org_telegram_messenger_MediaController_startRecord(JNIEnv *e
 
 JNIEXPORT jint Java_org_telegram_messenger_MediaController_writeFrame(JNIEnv *env, jclass class, jobject frame, jint len) {
     jbyte *frameBytes = (*env)->GetDirectBufferAddress(env, frame);
-    return writeFrame((uint8_t *) frameBytes, (uint32_t) len, len / 2 < frame_size);
+    int ch = header.channels > 0 ? header.channels : 2;
+    return writeFrame((uint8_t *) frameBytes, (uint32_t) len, len / (2 * ch) < frame_size);
 }
 
 JNIEXPORT void Java_org_telegram_messenger_MediaController_stopRecord(JNIEnv *env, jclass class) {
