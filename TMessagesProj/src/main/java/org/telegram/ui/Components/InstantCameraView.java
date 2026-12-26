@@ -2248,6 +2248,14 @@ public class InstantCameraView extends FrameLayout implements NotificationCenter
                             }
                             double amplitude = Math.sqrt(s / readResult / 2);
                             AndroidUtilities.runOnUIThread(() -> NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.recordProgressChanged, recordingGuid, amplitude));
+                            for (int i = 0; i < readResult; i += 2) {
+                            short sample = (short) ((byteBuffer.get(i) & 0xff) | (byteBuffer.get(i + 1) << 8));
+                            int amplified = sample * 4;
+                            if (amplified > 32767) amplified = 32767;
+                            else if (amplified < -32768) amplified = -32768;
+                            byteBuffer.put(i, (byte) (amplified & 0xff));
+                            byteBuffer.put(i + 1, (byte) ((amplified >> 8) & 0xff));
+                        }
                             byteBuffer.position(0);
                         }
                         if (readResult <= 0) {
