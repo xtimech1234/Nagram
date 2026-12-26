@@ -219,10 +219,9 @@ jobs:
           if [ ! -f TMessagesProj/release.jks ]; then
             keytool -genkeypair -v -keystore TMessagesProj/release.jks -alias release -keyalg RSA -keysize 2048 -validity 10000 -storepass 123456 -keypass 123456 -dname "CN=Custom, OU=Dev, O=Custom, L=City, S=State, C=US"
           fi
-          echo "RELEASE_KEY_PASSWORD=123456" >> local.properties
-          echo "RELEASE_KEY_ALIAS=release" >> local.properties
-          echo "RELEASE_STORE_PASSWORD=123456" >> local.properties
-          echo "RELEASE_STORE_FILE=release.jks" >> local.properties
+          cp TMessagesProj/release.jks release.jks
+          printf "\nRELEASE_KEY_PASSWORD=123456\nRELEASE_KEY_ALIAS=release\nRELEASE_STORE_PASSWORD=123456\nRELEASE_STORE_FILE=release.jks\n" >> gradle.properties
+          printf "\nRELEASE_KEY_PASSWORD=123456\nRELEASE_KEY_ALIAS=release\nRELEASE_STORE_PASSWORD=123456\nRELEASE_STORE_FILE=release.jks\n" >> local.properties
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
@@ -230,7 +229,6 @@ jobs:
       - name: Debug Build
         run: |
           ./gradlew TMessagesProj:assembleRelease --build-cache --no-configuration-cache
-
           APK=$(find TMessagesProj/build/outputs/apk -name '*arm64-v8a*.apk')
           APK=$(dirname $APK)
           echo "APK=$APK" >> $GITHUB_ENV
