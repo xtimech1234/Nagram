@@ -540,14 +540,13 @@ public class Camera2Session {
             captureRequestBuilder.set(CaptureRequest.FLASH_MODE, flashing ? (recordingVideo ? CaptureRequest.FLASH_MODE_TORCH : CaptureRequest.FLASH_MODE_SINGLE) : CaptureRequest.FLASH_MODE_OFF);
 
             if (recordingVideo) {
-                int targetFps = isFront ? 30 : 60;
+                int targetFps = 60;
                 captureRequestBuilder.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, selectFixedFpsRange(targetFps));
                 captureRequestBuilder.set(CaptureRequest.CONTROL_CAPTURE_INTENT, CaptureRequest.CONTROL_CAPTURE_INTENT_VIDEO_RECORD);
                 applyVideoStabilization(captureRequestBuilder);
            try {
                 captureRequestBuilder.set(new CaptureRequest.Key<>("samsung.android.control.recordingMaxFps", Integer.class), targetFps);
                 captureRequestBuilder.set(new CaptureRequest.Key<>("samsung.android.control.recordingMinFps", Integer.class), isFront ? 15 : 60);
-                captureRequestBuilder.set(new CaptureRequest.Key<>("samsung.android.control.swVideoStabilization", Byte.class), (byte) 1);
             } catch (Exception ignore) {}
                 }
 
