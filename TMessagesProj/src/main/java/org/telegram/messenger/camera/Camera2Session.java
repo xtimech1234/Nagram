@@ -544,7 +544,12 @@ public class Camera2Session {
                 captureRequestBuilder.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, selectFixedFpsRange(targetFps));
                 captureRequestBuilder.set(CaptureRequest.CONTROL_CAPTURE_INTENT, CaptureRequest.CONTROL_CAPTURE_INTENT_VIDEO_RECORD);
                 applyVideoStabilization(captureRequestBuilder);
-            }
+           try {
+                captureRequestBuilder.set(new CaptureRequest.Key<>("samsung.android.control.recordingMaxFps", Integer.class), targetFps);
+                captureRequestBuilder.set(new CaptureRequest.Key<>("samsung.android.control.recordingMinFps", Integer.class), isFront ? 15 : 60);
+                captureRequestBuilder.set(new CaptureRequest.Key<>("samsung.android.control.swVideoStabilization", Byte.class), (byte) 1);
+            } catch (Exception ignore) {}
+                }
 
             if (sensorSize != null && Math.abs(currentZoom - 1f) >= 0.01f) {
                 final int centerX = sensorSize.width() / 2;
