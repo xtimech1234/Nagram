@@ -43,7 +43,9 @@ jobs:
           distribution: 'temurin'
       - name: Setup Android SDK Tools
         if: steps.cache.outputs.cache-hit != 'true'
-        run: yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+        run: |
+          echo "${ANDROID_HOME}/cmdline-tools/latest/bin" >> $GITHUB_PATH
+          yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
       - name: Install NDK
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
@@ -82,7 +84,9 @@ jobs:
           distribution: 'temurin'
       - name: Setup Android SDK Tools
         if: steps.cache.outputs.cache-hit != 'true'
-        run: yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+        run: |
+          echo "${ANDROID_HOME}/cmdline-tools/latest/bin" >> $GITHUB_PATH
+          yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
       - name: Install NDK
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
@@ -147,7 +151,9 @@ jobs:
           distribution: 'temurin'
       - name: Setup Android SDK Tools
         if: steps.cache.outputs.cache-hit != 'true'
-        run: yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+        run: |
+          echo "${ANDROID_HOME}/cmdline-tools/latest/bin" >> $GITHUB_PATH
+          yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
       - name: Install NDK
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
@@ -178,7 +184,9 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
       - name: Setup Android SDK Tools
-        run: yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+        run: |
+          echo "${ANDROID_HOME}/cmdline-tools/latest/bin" >> $GITHUB_PATH
+          yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
       - name: Install NDK
         run: |
           echo "y" | sdkmanager --install "ndk;27.2.12479018" --sdk_root=${ANDROID_SDK_ROOT} &> /dev/null
