@@ -357,7 +357,7 @@ public class ApplicationLoader extends Application {
         try {
             ConnectionsManager.native_setJava(false);
         } catch (UnsatisfiedLinkError error) {
-            throw new RuntimeException("can't load native libraries " +  Build.CPU_ABI + " lookup folder " + NativeLoader.getAbiFolder());
+       throw new RuntimeException("can't load native libraries: " + error.getMessage(), error);
         }
 
         AnalyticsHelper.start(this);
