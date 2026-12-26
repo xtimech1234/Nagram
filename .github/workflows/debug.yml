@@ -206,18 +206,29 @@ jobs:
           path: |
             TMessagesProj/src/main/libs
           key: ${{ hashFiles('TMessagesProj/jni/**', 'ffmpeg_status', 'boringssl_status') }}-arm64-v8a
+      - name: Keystore Cache
+        id: keystore_cache
+        uses: actions/cache@v4
+        with:
+          path: TMessagesProj/release.jks
+          key: custom-release-keystore-v1
       - name: Configure Gradle
         run: |
           sed -i "s/2000000000000/$(date +%s%N | cut -c1-13)/g" gradle.properties
           echo "sdk.dir=${ANDROID_HOME}" >> local.properties
+          if [ ! -f TMessagesProj/release.jks ]; then
+            keytool -genkeypair -v -keystore TMessagesProj/release.jks -alias release -keyalg RSA -keysize 2048 -validity 10000 -storepass 123456 -keypass 123456 -dname "CN=Custom, OU=Dev, O=Custom, L=City, S=State, C=US"
+          fi
+          echo "RELEASE_KEY_PASSWORD=123456" >> local.properties
+          echo "RELEASE_KEY_ALIAS=release" >> local.properties
+          echo "RELEASE_STORE_PASSWORD=123456" >> local.properties
+          echo "RELEASE_STORE_FILE=release.jks" >> local.properties
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
           cache-read-only: false
       - name: Debug Build
         run: |
-          export LOCAL_PROPERTIES="${{ secrets.LOCAL_PROPERTIES }}"
-          export SENTRY_AUTH_TOKEN="${{ secrets.SENTRY_AUTH_TOKEN }}"
           ./gradlew TMessagesProj:assembleRelease --build-cache --no-configuration-cache
 
           APK=$(find TMessagesProj/build/outputs/apk -name '*arm64-v8a*.apk')
