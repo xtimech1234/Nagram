@@ -219,6 +219,7 @@ jobs:
           rm -f TMessagesProj/release.keystore
           keytool -genkeypair -v -keystore TMessagesProj/release.keystore -alias release -keyalg RSA -keysize 2048 -validity 10000 -storepass 123456 -keypass 123456 -dname "CN=Custom, OU=Dev, O=Custom, L=City, S=State, C=US"
           printf "\nKEYSTORE_PASS=123456\nALIAS_NAME=release\nALIAS_PASS=123456\n" >> local.properties
+      - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
           cache-read-only: false
