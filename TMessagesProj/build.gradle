@@ -97,6 +97,11 @@ android {
     compileSdkVersion 35
     buildToolsVersion '35.0.0'
     ndkVersion rootProject.ext.ndkVersion // 27.2.12479018
+        packagingOptions {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
 
     defaultConfig.applicationId = "xyz.nextalone.nagram.custom"
 
