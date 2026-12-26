@@ -210,14 +210,15 @@ jobs:
         id: keystore_cache
         uses: actions/cache@v4
         with:
-          path: TMessagesProj/release.jks
-          key: custom-release-keystore-v1
-      -  - name: Configure Gradle
+          path: TMessagesProj/release.keystore
+          key: custom-release-keystore-v2
+      - name: Configure Gradle
         run: |
           sed -i "s/2000000000000/$(date +%s%N | cut -c1-13)/g" gradle.properties
           echo "sdk.dir=${ANDROID_HOME}" >> local.properties
-          rm -f TMessagesProj/release.keystore
-          keytool -genkeypair -v -keystore TMessagesProj/release.keystore -alias release -keyalg RSA -keysize 2048 -validity 10000 -storepass 123456 -keypass 123456 -dname "CN=Custom, OU=Dev, O=Custom, L=City, S=State, C=US"
+          if [ ! -f TMessagesProj/release.keystore ]; then
+            keytool -genkeypair -v -keystore TMessagesProj/release.keystore -alias release -keyalg RSA -keysize 2048 -validity 10000 -storepass 123456 -keypass 123456 -dname "CN=Custom, OU=Dev, O=Custom, L=City, S=State, C=US"
+          fi
           printf "\nKEYSTORE_PASS=123456\nALIAS_NAME=release\nALIAS_PASS=123456\n" >> local.properties
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
