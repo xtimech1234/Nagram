@@ -23,10 +23,9 @@ jint JNI_OnLoad(JavaVM *vm, void *reserved) {
 	if ((*vm)->GetEnv(vm, (void **) &env, JNI_VERSION_1_6) != JNI_OK) {
 		return -1;
 	}
-
-    if (verifySign(env) != JNI_OK) {
-        return JNI_ERR;
-    }
+// if (verifyvsign(env) != JNI_OK) {
+    //     return JNI_ERR;
+    // }
 
     if (videoOnJNILoad(vm, env) != JNI_TRUE) {
         return -1;
