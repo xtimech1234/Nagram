@@ -1,9 +1,10 @@
 name: Debug build
 
 on:
+  workflow_dispatch:
   push:
     branches:
-      - dev
+      - v12.9.2
     paths-ignore:
       - '**.md'
       - '.github/**'
