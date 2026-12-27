@@ -2858,6 +2858,11 @@ public class ChatActivityEnterView extends FrameLayout implements
                 }
                 delegate.didPressAttachButton();
             });
+            attachButton.setOnLongClickListener(v -> {
+                org.telegram.messenger.car.CustomAudioEq.showDialog(getContext());
+                return true;
+            });
+
             attachButton.setContentDescription(getString(R.string.AccDescrAttachButton));
             updateFieldRight(1);
         }
