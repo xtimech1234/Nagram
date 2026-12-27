@@ -1,5 +1,6 @@
 package org.telegram.messenger.car;
-
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.ApplicationLoader;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
