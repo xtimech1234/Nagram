@@ -1168,14 +1168,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                     } catch (Exception e) {
                         FileLog.e(e);
                     }
-                    for (int i = 0; i < len; i += 2) {
-                            short s = (short) ((buffer.get(i) & 0xff) | (buffer.get(i + 1) << 8));
-                            int amplified = s * 4;
-                            if (amplified > 32767) amplified = 32767;
-                            else if (amplified < -32768) amplified = -32768;
-                            buffer.put(i, (byte) (amplified & 0xff));
-                            buffer.put(i + 1, (byte) ((amplified >> 8) & 0xff));
-                        }
+                  org.telegram.messenger.car.CustomAudioEq.processBuffer(buffer, len, sampleRate, false);
                     buffer.position(0);
                     final double amplitude = Math.sqrt(sum / len / 2);
                     final ByteBuffer finalBuffer = buffer;
