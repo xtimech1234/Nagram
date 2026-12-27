@@ -1,6 +1,5 @@
 package org.telegram.messenger.car;
-import org.telegram.messenger.AndroidUtilities;
-import org.telegram.messenger.ApplicationLoader;
+
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -12,14 +11,18 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
+import android.widget.Switch;
 import android.widget.TextView;
+
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.ApplicationLoader;
 
 import java.nio.ByteBuffer;
 import java.util.Locale;
 
 public class CustomAudioEq {
 
-    private static final String PREFS_NAME = "custom_audio_eq_prefs_v2";
+    private static final String PREFS_NAME = "custom_audio_eq_prefs_v3";
     private static volatile boolean initialized = false;
 
     public static class Profile {
@@ -33,12 +36,18 @@ public class CustomAudioEq {
     public static final Profile voiceProfile = new Profile();
     public static final Profile videoProfile = new Profile();
 
+    public static volatile boolean synthEnabled = false;
+    public static volatile double synthTargetHz = 65.0;
+    public static volatile double synthMix60 = 0.35;
+    public static volatile double synthMix30 = 0.0;
+    public static volatile int synthVersion = 1;
+
     private static class BiquadStereo {
         double b0, b1, b2, a1, a2;
         double x1L, x2L, y1L, y2L;
         double x1R, x2R, y1R, y2R;
 
-        void update(double sampleRate, double freq, double gainDb, double q) {
+        void updatePeaking(double sampleRate, double freq, double gainDb, double q) {
             if (freq < 1.0) freq = 1.0;
             if (freq > 17000.0) freq = 17000.0;
             if (q < 0.2) q = 0.2;
@@ -54,6 +63,36 @@ public class CustomAudioEq {
             b2 = (1.0 - alpha * A) / a0;
             a1 = (-2.0 * cosW0) / a0;
             a2 = (1.0 - alpha / A) / a0;
+        }
+
+        void updateBandPass(double sampleRate, double freq, double q) {
+            if (freq < 10.0) freq = 10.0;
+            double w0 = 2.0 * Math.PI * freq / sampleRate;
+            double cosW0 = Math.cos(w0);
+            double sinW0 = Math.sin(w0);
+            double alpha = sinW0 / (2.0 * q);
+
+            double a0 = 1.0 + alpha;
+            b0 = alpha / a0;
+            b1 = 0.0;
+            b2 = -alpha / a0;
+            a1 = (-2.0 * cosW0) / a0;
+            a2 = (1.0 - alpha) / a0;
+        }
+
+        void updateLowPass(double sampleRate, double freq, double q) {
+            if (freq < 10.0) freq = 10.0;
+            double w0 = 2.0 * Math.PI * freq / sampleRate;
+            double cosW0 = Math.cos(w0);
+            double sinW0 = Math.sin(w0);
+            double alpha = sinW0 / (2.0 * q);
+
+            double a0 = 1.0 + alpha;
+            b0 = ((1.0 - cosW0) / 2.0) / a0;
+            b1 = (1.0 - cosW0) / a0;
+            b2 = ((1.0 - cosW0) / 2.0) / a0;
+            a1 = (-2.0 * cosW0) / a0;
+            a2 = (1.0 - alpha) / a0;
         }
 
         double processL(double x) {
@@ -80,6 +119,66 @@ public class CustomAudioEq {
         }
     }
 
+    private static class SubSynthEngine {
+        final BiquadStereo detectBp = new BiquadStereo();
+        final BiquadStereo sub60Lp = new BiquadStereo();
+        final BiquadStereo sub30Lp = new BiquadStereo();
+
+        double prevSign = 1.0;
+        double flipOct1 = 1.0;
+        double flipOct2 = 1.0;
+        int zcCount = 0;
+        double envelope = 0.0;
+        int appliedVersion = 0;
+
+        void ensureUpdated(int sampleRate) {
+            int v = synthVersion;
+            if (appliedVersion != v) {
+                double f60 = synthTargetHz;
+                detectBp.updateBandPass(sampleRate, f60 * 2.0, 2.2);
+                sub60Lp.updateLowPass(sampleRate, f60 * 1.15, 1.8);
+                sub30Lp.updateLowPass(sampleRate, f60 * 0.6, 1.8);
+                appliedVersion = v;
+            }
+        }
+
+        double processMonoSample(double monoIn) {
+            double sensed = detectBp.processL(monoIn);
+            double absVal = Math.abs(sensed);
+            if (absVal > envelope) {
+                envelope = envelope * 0.985 + absVal * 0.015;
+            } else {
+                envelope = envelope * 0.9992 + absVal * 0.0008;
+            }
+
+            if ((prevSign <= 0.0 && sensed > 0.0) || (prevSign >= 0.0 && sensed < 0.0)) {
+                prevSign = sensed >= 0.0 ? 1.0 : -1.0;
+                flipOct1 = -flipOct1;
+                zcCount++;
+                if ((zcCount & 1) == 0) {
+                    flipOct2 = -flipOct2;
+                }
+            }
+
+            double sq1 = flipOct1 * envelope;
+            double sq2 = flipOct2 * envelope;
+
+            double out60 = sub60Lp.processL(sq1) * synthMix60 * 2.4;
+            double out30 = sub30Lp.processL(sq2) * synthMix30 * 2.8;
+            return out60 + out30;
+        }
+
+        void reset() {
+            detectBp.resetState();
+            sub60Lp.resetState();
+            sub30Lp.resetState();
+            envelope = 0.0;
+            flipOct1 = 1.0;
+            flipOct2 = 1.0;
+            zcCount = 0;
+        }
+    }
+
     private static final BiquadStereo voiceB1 = new BiquadStereo();
     private static final BiquadStereo voiceB2 = new BiquadStereo();
     private static final BiquadStereo voiceB3 = new BiquadStereo();
@@ -87,6 +186,9 @@ public class CustomAudioEq {
     private static final BiquadStereo videoB1 = new BiquadStereo();
     private static final BiquadStereo videoB2 = new BiquadStereo();
     private static final BiquadStereo videoB3 = new BiquadStereo();
+
+    private static final SubSynthEngine voiceSynth = new SubSynthEngine();
+    private static final SubSynthEngine videoSynth = new SubSynthEngine();
 
     private static int appliedVoiceVer = 0;
     private static int appliedVideoVer = 0;
@@ -127,6 +229,11 @@ public class CustomAudioEq {
                 SharedPreferences prefs = ApplicationLoader.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
                 loadProfile(prefs, "v_", voiceProfile);
                 loadProfile(prefs, "c_", videoProfile);
+                synthEnabled = prefs.getBoolean("s_on", false);
+                synthTargetHz = prefs.getFloat("s_hz", 65.0f);
+                synthMix60 = prefs.getFloat("s_m60", 0.35f);
+                synthMix30 = prefs.getFloat("s_m30", 0.0f);
+                synthVersion++;
             } catch (Throwable ignore) {}
             initialized = true;
         }
@@ -137,7 +244,12 @@ public class CustomAudioEq {
             SharedPreferences.Editor ed = ApplicationLoader.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit();
             saveProfile(ed, "v_", voiceProfile);
             saveProfile(ed, "c_", videoProfile);
+            ed.putBoolean("s_on", synthEnabled);
+            ed.putFloat("s_hz", (float) synthTargetHz);
+            ed.putFloat("s_m60", (float) synthMix60);
+            ed.putFloat("s_m30", (float) synthMix30);
             ed.apply();
+            synthVersion++;
         } catch (Throwable ignore) {}
     }
 
@@ -156,22 +268,27 @@ public class CustomAudioEq {
         BiquadStereo b1 = isVideoCircle ? videoB1 : voiceB1;
         BiquadStereo b2 = isVideoCircle ? videoB2 : voiceB2;
         BiquadStereo b3 = isVideoCircle ? videoB3 : voiceB3;
+        SubSynthEngine synth = isVideoCircle ? videoSynth : voiceSynth;
 
         int ver = prof.version;
         if (isVideoCircle) {
             if (appliedVideoVer != ver) {
-                b1.update(sampleRate, prof.freq1, prof.gain1, prof.q1);
-                b2.update(sampleRate, prof.freq2, prof.gain2, prof.q2);
-                b3.update(sampleRate, prof.freq3, prof.gain3, prof.q3);
+                b1.updatePeaking(sampleRate, prof.freq1, prof.gain1, prof.q1);
+                b2.updatePeaking(sampleRate, prof.freq2, prof.gain2, prof.q2);
+                b3.updatePeaking(sampleRate, prof.freq3, prof.gain3, prof.q3);
                 appliedVideoVer = ver;
             }
         } else {
             if (appliedVoiceVer != ver) {
-                b1.update(sampleRate, prof.freq1, prof.gain1, prof.q1);
-                b2.update(sampleRate, prof.freq2, prof.gain2, prof.q2);
-                b3.update(sampleRate, prof.freq3, prof.gain3, prof.q3);
+                b1.updatePeaking(sampleRate, prof.freq1, prof.gain1, prof.q1);
+                b2.updatePeaking(sampleRate, prof.freq2, prof.gain2, prof.q2);
+                b3.updatePeaking(sampleRate, prof.freq3, prof.gain3, prof.q3);
                 appliedVoiceVer = ver;
             }
+        }
+
+        if (synthEnabled) {
+            synth.ensureUpdated(sampleRate);
         }
 
         double masterMult = Math.pow(10.0, prof.masterGainDb / 20.0);
@@ -185,6 +302,12 @@ public class CustomAudioEq {
 
             double L = sL;
             double R = sR;
+
+            if (synthEnabled) {
+                double sub = synth.processMonoSample((L + R) * 0.5);
+                L += sub;
+                R += sub;
+            }
 
             if (!bypass1) {
                 L = b1.processL(L);
@@ -220,9 +343,9 @@ public class CustomAudioEq {
         scroll.addView(outer);
 
         TextView title = new TextView(context);
-        title.setText("Parametric EQ (1 Hz - 17 kHz, up to +40 dB)");
+        title.setText("Parametric EQ & Sub-Synth (1 Hz - 17 kHz)");
         title.setTextColor(Color.WHITE);
-        title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setGravity(Gravity.CENTER_HORIZONTAL);
         title.setPadding(0, 0, 0, AndroidUtilities.dp(10));
@@ -232,24 +355,38 @@ public class CustomAudioEq {
         tabs.setOrientation(LinearLayout.HORIZONTAL);
         Button btnVoice = new Button(context);
         btnVoice.setText("VOICE");
+        btnVoice.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
         Button btnVideo = new Button(context);
         btnVideo.setText("VIDEOMESSAGE");
+        btnVideo.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
+        Button btnSynth = new Button(context);
+        btnSynth.setText("SUB-SYNTH");
+        btnSynth.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11);
+
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
         tabs.addView(btnVoice, lp);
         tabs.addView(btnVideo, lp);
+        tabs.addView(btnSynth, lp);
         outer.addView(tabs);
 
         LinearLayout content = new LinearLayout(context);
         content.setOrientation(LinearLayout.VERTICAL);
         outer.addView(content);
 
-        final boolean[] editingVideo = new boolean[]{false};
+        final int[] activeTab = new int[]{0};
 
         Runnable rebuild = () -> {
             content.removeAllViews();
-            Profile prof = editingVideo[0] ? videoProfile : voiceProfile;
-            btnVoice.setTextColor(editingVideo[0] ? Color.GRAY : Color.parseColor("#64D2FF"));
-            btnVideo.setTextColor(editingVideo[0] ? Color.parseColor("#64D2FF") : Color.GRAY);
+            btnVoice.setTextColor(activeTab[0] == 0 ? Color.parseColor("#64D2FF") : Color.GRAY);
+            btnVideo.setTextColor(activeTab[0] == 1 ? Color.parseColor("#64D2FF") : Color.GRAY);
+            btnSynth.setTextColor(activeTab[0] == 2 ? Color.parseColor("#64D2FF") : Color.GRAY);
+
+            if (activeTab[0] == 2) {
+                addSynthControls(context, content);
+                return;
+            }
+
+            Profile prof = activeTab[0] == 1 ? videoProfile : voiceProfile;
 
             addBandControls(context, content, prof, "Band 1 - Sub-Bass (1 - 250 Hz)", 1, 250, 1);
             addBandControls(context, content, prof, "Band 2 - Midrange (100 - 4000 Hz)", 100, 4000, 2);
@@ -276,11 +413,15 @@ public class CustomAudioEq {
         };
 
         btnVoice.setOnClickListener(v -> {
-            editingVideo[0] = false;
+            activeTab[0] = 0;
             rebuild.run();
         });
         btnVideo.setOnClickListener(v -> {
-            editingVideo[0] = true;
+            activeTab[0] = 1;
+            rebuild.run();
+        });
+        btnSynth.setOnClickListener(v -> {
+            activeTab[0] = 2;
             rebuild.run();
         });
         rebuild.run();
@@ -289,23 +430,115 @@ public class CustomAudioEq {
                 .setView(scroll)
                 .setPositiveButton("Done", (d, w) -> save())
                 .setNeutralButton("Reset Tab", (d, w) -> {
-                    Profile prof = editingVideo[0] ? videoProfile : voiceProfile;
-                    prof.gain1 = 0.0;
-                    prof.gain2 = 0.0;
-                    prof.gain3 = 0.0;
-                    prof.masterGainDb = 12.0;
-                    if (editingVideo[0]) {
-                        videoB1.resetState();
-                        videoB2.resetState();
-                        videoB3.resetState();
+                    if (activeTab[0] == 2) {
+                        synthEnabled = false;
+                        synthTargetHz = 65.0;
+                        synthMix60 = 0.35;
+                        synthMix30 = 0.0;
+                        voiceSynth.reset();
+                        videoSynth.reset();
                     } else {
-                        voiceB1.resetState();
-                        voiceB2.resetState();
-                        voiceB3.resetState();
+                        Profile prof = activeTab[0] == 1 ? videoProfile : voiceProfile;
+                        prof.gain1 = 0.0;
+                        prof.gain2 = 0.0;
+                        prof.gain3 = 0.0;
+                        prof.masterGainDb = 12.0;
+                        if (activeTab[0] == 1) {
+                            videoB1.resetState();
+                            videoB2.resetState();
+                            videoB3.resetState();
+                        } else {
+                            voiceB1.resetState();
+                            voiceB2.resetState();
+                            voiceB3.resetState();
+                        }
                     }
                     save();
                 })
                 .show();
+    }
+
+    private static void addSynthControls(Context context, LinearLayout root) {
+        Switch toggle = new Switch(context);
+        toggle.setText(synthEnabled ? "Sub-Harmonic Synth: ON" : "Sub-Harmonic Synth: OFF");
+        toggle.setTextColor(synthEnabled ? Color.parseColor("#64D2FF") : Color.parseColor("#E5E5EA"));
+        toggle.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+        toggle.setTypeface(Typeface.DEFAULT_BOLD);
+        toggle.setChecked(synthEnabled);
+        toggle.setPadding(0, AndroidUtilities.dp(10), 0, AndroidUtilities.dp(10));
+        toggle.setOnCheckedChangeListener((btn, isChecked) -> {
+            synthEnabled = isChecked;
+            toggle.setText(isChecked ? "Sub-Harmonic Synth: ON" : "Sub-Harmonic Synth: OFF");
+            toggle.setTextColor(isChecked ? Color.parseColor("#64D2FF") : Color.parseColor("#E5E5EA"));
+            if (!isChecked) {
+                voiceSynth.reset();
+                videoSynth.reset();
+            }
+            save();
+        });
+        root.addView(toggle);
+
+        TextView desc = makeLabel(context);
+        desc.setText("Generates clean sub-octave bass (60-70 Hz & 30-35 Hz) from your voice fundamental.");
+        desc.setTextColor(Color.parseColor("#8E8E93"));
+        root.addView(desc);
+
+        TextView hzLabel = makeLabel(context);
+        hzLabel.setText(String.format(Locale.US, "Target Bass Frequency: %.0f Hz", synthTargetHz));
+        root.addView(hzLabel);
+
+        SeekBar hzSeek = new SeekBar(context);
+        hzSeek.setMax(50);
+        hzSeek.setProgress((int) Math.round(synthTargetHz - 40.0));
+        hzSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                synthTargetHz = 40.0 + progress;
+                hzLabel.setText(String.format(Locale.US, "Target Bass Frequency: %.0f Hz", synthTargetHz));
+                save();
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+        });
+        root.addView(hzSeek);
+
+        TextView mix60Label = makeLabel(context);
+        mix60Label.setText(String.format(Locale.US, "Chest Sub-Bass (60-70 Hz): %.0f%%", synthMix60 * 100.0));
+        root.addView(mix60Label);
+
+        SeekBar mix60Seek = new SeekBar(context);
+        mix60Seek.setMax(100);
+        mix60Seek.setProgress((int) Math.round(synthMix60 * 100.0));
+        mix60Seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                synthMix60 = progress / 100.0;
+                mix60Label.setText(String.format(Locale.US, "Chest Sub-Bass (60-70 Hz): %.0f%%", synthMix60 * 100.0));
+                save();
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+        });
+        root.addView(mix60Seek);
+
+        TextView mix30Label = makeLabel(context);
+        mix30Label.setText(String.format(Locale.US, "Deep Sub-Octave (30-35 Hz): %.0f%%", synthMix30 * 100.0));
+        root.addView(mix30Label);
+
+        SeekBar mix30Seek = new SeekBar(context);
+        mix30Seek.setMax(100);
+        mix30Seek.setProgress((int) Math.round(synthMix30 * 100.0));
+        mix30Seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                synthMix30 = progress / 100.0;
+                mix30Label.setText(String.format(Locale.US, "Deep Sub-Octave (30-35 Hz): %.0f%%", synthMix30 * 100.0));
+                save();
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+        });
+        root.addView(mix30Seek);
     }
 
     private static void addBandControls(Context context, LinearLayout root, Profile prof, String title, int minHz, int maxHz, int bandIndex) {
